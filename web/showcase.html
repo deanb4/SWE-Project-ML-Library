@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Try the image classification model." />
+    <title>ML Library | Model Demo</title>
+  </head>
+  <body>
+    <main class="showcase">
+      <header class="page-heading">
+        <p class="eyebrow">Model Showcase</p>
+        <h1>Image Classifier Demo</h1>
+        <p>
+          Upload an image to see class predictions on our convolutional neural network (CNN), trained 
+          with our ML library on the MNIST dataset. [current predictions are mocks, also may add a canvas 
+          to draw on instead of a file upload]
+        </p>
+      </header>
+
+      <!-- Image selection -->
+      <section class="demo-panel" aria-labelledby="updload-heading">
+        <h2 id="updload-heading">Choose an image</h2>
+        <label class="upload-box" id="upload-box" for="file-input">
+          <span class="upload-title">Choose an image</span>
+          <span class="upload-hint">PNG or JPG</span>
+          <input type="file" id="file-input" accept="image/*" />
+        </label>
+        <div class="preview-section" id="preview-section" hidden>
+          <h2>Preview</h2>
+          <img id="preview" alt="Preview of the selected image" />
+          <p id="file-name" class="file-name"></p>
+        </div>
+        <div class="classify-row">
+          <button id="classify-btn" type="button" disabled>Classify</button>
+          <span id="status" class="status" role="status" aria-live="polite"></span>
+        </div>
+        <p id="error" class="error" hidden></p>
+      </section>
+
+      <!-- Display Predictions -->
+      <section class="results-panel" aria-labelledby="results-heading" aria-live="polite">
+        <div class="results-heading-row">
+          <div>
+            <p class="eyebrow">Model output</p>
+            <h2 id="results-heading">Prediction results</h2>
+          </div>
+          <span id="results-count" class="results-count">No results yet</span>
+        </div>
+        <p id="results-empty" class="empty-state">
+          Select an image and choose <strong>Classify image</strong>. The ranked 
+          predictions will appear here.
+        </p>
+        <ol id="results" class="results-list"></ol>
+      </section>
+
+      <p class="page-footnote">
+        NOTE: currently the predictions are just mock results.
+      </p>
+    </main>
+    <script type="module" src="/src/showcase.js"></script>
+  </body>
+</html>
