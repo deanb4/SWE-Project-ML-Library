@@ -5,12 +5,10 @@ export function renderNavbar() {
     
     nav.innerHTML = `
         <a class="brand" href="/">ML Library</a>
-        <ul>
+        <ul class = "nav-links">
             <li><a href="/showcase.html">Model Demo</a></li>
-            <li><a href="#">Benchmarks</a></li>
-            <li><a href="#">Library</a></li>
-            <li><a href="#">About</a></li>
-        <ul>
+            <li><a href="/library.html">Library</a></li>
+        </ul>
     `;
     document.body.prepend(nav)
 }

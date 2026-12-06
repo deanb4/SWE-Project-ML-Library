@@ -17,9 +17,120 @@ const results = document.getElementById('results');
 const resultsEmpty = document.getElementById('results-empty');
 const resultsCount = document.getElementById('results-count');
 
+const drawTab = document.getElementById('draw-tab');
+const uploadTab = document.getElementById('upload-tab');
+const drawSection = document.getElementById('draw-section');
+const uploadSection = document.getElementById('upload-section');
+const canvas = document.getElementById('draw-canvas');
+const clearButton = document.getElementById('clear-btn');
+
 let selectedFile = null;
 let previewURL = null;
 let isClassifying = false;
+let mode = 'draw';        // 'draw' or 'upload': which input the Classify button sends
+let hasDrawing = false;   // true once something is drawn on the canvas
+
+// true when the current mode has something to classify
+function hasInput() {
+    return mode === 'draw' ? hasDrawing : selectedFile !== null;
+}
+
+//---- switching between Draw and Upload ----
+drawTab.addEventListener('click', () => setMode('draw'));
+uploadTab.addEventListener('click', () => setMode('upload'));
+
+function setMode(newMode) {
+    if(isClassifying) return;
+
+    mode = newMode;
+    drawTab.classList.toggle('active', mode === 'draw');
+    uploadTab.classList.toggle('active', mode === 'upload');
+    drawSection.hidden = mode !== 'draw';
+    uploadSection.hidden = mode !== 'upload';
+
+    clearError();
+    clearResults();
+    classifyButton.disabled = !hasInput();
+    status.textContent = '';
+}
+
+//---- drawing on the canvas ----
+const ctx = canvas.getContext('2d');
+ctx.lineWidth = 18;        // about as thick as MNIST's pen strokes once the digit is shrunk to 28x28
+ctx.lineCap = 'round';     // round ends and corners, so strokes look like a pen
+ctx.lineJoin = 'round';
+ctx.strokeStyle = '#000';
+let lastPoint = null;      // where the pointer was last, null when not drawing
+
+clearCanvas();
+
+function clearCanvas() {
+    // white background, so the image sent is black ink on white paper
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    hasDrawing = false;
+}
+
+// The canvas pixel under the pointer. The canvas can be shown smaller than its
+// 280x280 pixels (on a phone), so scale from screen size to canvas size.
+function canvasPoint(event) {
+    const box = canvas.getBoundingClientRect();
+    return {
+        x: (event.clientX - box.left) * canvas.width / box.width,
+        y: (event.clientY - box.top) * canvas.height / box.height,
+    };
+}
+
+function drawLine(from, to) {
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+}
+
+// pointer events work the same for a mouse, a finger, and a pen
+canvas.addEventListener('pointerdown', (event) => {
+    if(isClassifying) return;
+    canvas.setPointerCapture(event.pointerId);   // keep drawing even if the pointer leaves the canvas
+    lastPoint = canvasPoint(event);
+    drawLine(lastPoint, lastPoint);              // a click without moving still draws a dot
+});
+
+canvas.addEventListener('pointermove', (event) => {
+    if(!lastPoint) return;
+    const point = canvasPoint(event);
+    drawLine(lastPoint, point);
+    lastPoint = point;
+});
+
+function stopDrawing() {
+    if(!lastPoint) return;
+    lastPoint = null;
+    hasDrawing = true;
+    clearError();
+    clearResults();
+    classifyButton.disabled = false;
+    status.textContent = 'Drawing ready to classify.';
+}
+canvas.addEventListener('pointerup', stopDrawing);
+canvas.addEventListener('pointercancel', stopDrawing);
+
+clearButton.addEventListener('click', () => {
+    if(isClassifying) return;
+    clearCanvas();
+    clearError();
+    clearResults();
+    classifyButton.disabled = true;
+    status.textContent = '';
+});
+
+// canvas.toBlob hands back the drawing as a PNG through a callback;
+// wrapping it in a Promise lets the click handler simply await it
+function canvasToPng() {
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+
+//---- uploading a file ----
 
 //runs when the user chooses a file in the file picker
 fileInput.addEventListener('change', () => {
@@ -62,7 +173,10 @@ function selectImage(file) {
 
 //runs when user clicks the Classify buttion
 classifyButton.addEventListener('click', async () => {
-    if(!selectedFile) return;
+    if(!hasInput()) return;  
+
+    fileInput.disabled = true;
+    clearButton.disabled = true;  
 
     clearError();
     clearResults();
@@ -73,7 +187,8 @@ classifyButton.addEventListener('click', async () => {
     status.textContent = 'Waiting for model response...';
 
     try {
-        const rankedPredictions = await classifyImage(selectedFile);
+        const image = mode === 'draw' ? await canvasToPng() : selectedFile;
+        const rankedPredictions = await classifyImage(image);
         renderResults(rankedPredictions);
         status.textContent = 'Classification complete.';
     } catch(problem) {
@@ -84,7 +199,8 @@ classifyButton.addEventListener('click', async () => {
         //button becomes usable again even if request fails
         isClassifying = false;
         fileInput.disabled = false;
-        classifyButton.disabled = !selectedFile;
+        clearButton.disabled = false;
+        classifyButton.disabled = !hasInput();
         classifyButton.textContent = 'Classify image';
     }
 });

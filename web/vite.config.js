@@ -8,7 +8,9 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         showcase: resolve(__dirname, 'showcase.html'),
+        library: resolve(__dirname, 'library.html'),
       },
     },
   },
 });
+

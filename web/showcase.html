@@ -8,28 +8,41 @@
   </head>
   <body>
     <main class="showcase">
+    <main class="showcase-page">
       <header class="page-heading">
         <p class="eyebrow">Model Showcase</p>
-        <h1>Image Classifier Demo</h1>
+        <h1>Digit Classifier Demo</h1>
         <p>
-          Upload an image to see class predictions on our convolutional neural network (CNN), trained 
-          with our ML library on the MNIST dataset. [current predictions are mocks, also may add a canvas 
-          to draw on instead of a file upload]
+          Draw a digit or upload an image of one to see the predictions of our convolutional
+          neural network (CNN), trained with our ML library on the MNIST dataset.
         </p>
       </header>
 
-      <!-- Image selection -->
-      <section class="demo-panel" aria-labelledby="updload-heading">
-        <h2 id="updload-heading">Choose an image</h2>
-        <label class="upload-box" id="upload-box" for="file-input">
-          <span class="upload-title">Choose an image</span>
-          <span class="upload-hint">PNG or JPG</span>
-          <input type="file" id="file-input" accept="image/*" />
-        </label>
-        <div class="preview-section" id="preview-section" hidden>
-          <h2>Preview</h2>
-          <img id="preview" alt="Preview of the selected image" />
-          <p id="file-name" class="file-name"></p>
+      <!-- Image selection: draw on the canvas or upload a file -->
+      <section class="demo-panel" aria-labelledby="input-heading">
+        <h2 id="input-heading">Draw or upload a digit</h2>
+
+        <div class="mode-tabs">
+          <button type="button" class="mode-tab active" id="draw-tab">Draw</button>
+          <button type="button" class="mode-tab" id="upload-tab">Upload</button>
+        </div>
+
+        <div id="draw-section">
+          <canvas id="draw-canvas" width="280" height="280" aria-label="Drawing area for a digit"></canvas>
+          <button type="button" id="clear-btn" class="secondary-btn">Clear</button>
+        </div>
+
+        <div id="upload-section" hidden>
+          <label class="upload-box" id="upload-box" for="file-input">
+            <span class="upload-title">Choose an image</span>
+            <span class="upload-hint">PNG or JPG</span>
+            <input type="file" id="file-input" accept="image/*" />
+          </label>
+          <div class="preview-section" id="preview-section" hidden>
+            <h2>Preview</h2>
+            <img id="preview" alt="Preview of the selected image" />
+            <p id="file-name" class="file-name"></p>
+          </div>
         </div>
         <div class="classify-row">
           <button id="classify-btn" type="button" disabled>Classify</button>
@@ -55,7 +68,9 @@
       </section>
 
       <p class="page-footnote">
-        NOTE: currently the predictions are just mock results.
+        Created by: Dean, Eric, Josh |
+        Model trained for 5 epochs on MNIST dataset |
+        Final Accuracy: 98.35% 
       </p>
     </main>
     <script type="module" src="/src/showcase.js"></script>

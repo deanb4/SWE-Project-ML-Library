@@ -4,6 +4,9 @@ project(mllib LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Linux: mllib is linked into the cnn_api shared library, which needs position-independent code
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 file(GLOB_RECURSE MLLIB_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(mllib ${MLLIB_SOURCES})
 target_include_directories(mllib PUBLIC include)
@@ -35,3 +38,8 @@ target_link_libraries(mnist_mlp PRIVATE mllib)
 
 add_executable(mnist_cnn examples/mnist_cnn.cpp)
 target_link_libraries(mnist_cnn PRIVATE mllib)
+
+# The CNN as a DLL the Python web server loads with ctypes (see app/)
+add_library(cnn_api SHARED app/cnn_api.cpp)
+target_include_directories(cnn_api PRIVATE examples) # for mnist_cnn_model.h
+target_link_libraries(cnn_api PRIVATE mllib)

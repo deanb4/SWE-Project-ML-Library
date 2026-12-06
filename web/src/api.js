@@ -1,8 +1,12 @@
-export const API_URL = 'https://example.com/api/predict'; //placeholder url
-const USE_MOCK = true; //switch to false when backend exists
+// During `npm run dev` the page comes from Vite (port 5173) and the API from uvicorn (port 8000).
+// Deployed, FastAPI serves both from one address, so the path alone is enough.
+export const API_URL = import.meta.env.DEV ? "http://localhost:8000/predict" : "/predict";
 
-export const CLASS_NAMES = ['class_0', 'class_1', 'class_2', 'class_3',
-    'class_4', 'class_5', 'class_6', 'class_7', 'class_8', 'class_9'];
+const USE_MOCK = false; //switch to false when backend exists
+
+// export const CLASS_NAMES = ['class_0', 'class_1', 'class_2', 'class_3',
+//     'class_4', 'class_5', 'class_6', 'class_7', 'class_8', 'class_9'];
+export const CLASS_NAMES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 /**
  * Classify an image file and return predictions sorted from highest to lowest
@@ -14,14 +18,20 @@ export async function classifyImage(file) {
 
     // FormData sends the file as multipart/form-data
     const body = new FormData();
-    body.append('image', file);
+    // the field name must match the parameter name in server.py: predict(file: UploadFile)
+    body.append('file', file);
 
     const response = await fetch(API_URL, { method: 'POST', body });
 
-    if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+    if (!response.ok) {
+        // for a bad image the server explains why, e.g. {"detail": "no digit found in the image"}
+        const problem = await response.json().catch(() => ({}));
+        const message = typeof problem.detail === 'string' ? problem.detail : `Request failed: ${response.status}`;
+        throw new Error(message);
+    }
 
-    const probs = await response.json(); // list of numbers
-    return toRanked(probs);
+    const { probabilities } = await response.json();
+    return toRanked(probabilities);
 }
 
 function toRanked(probs) {

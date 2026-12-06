@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="An interactive explanation of our C++ machine learning library." />
+    <title>ML Library | Library</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div class="shell">
+      <nav class="side" aria-label="Sections">
+        <a class="brand" href="#overview">mllib</a>
+        <a class="nv" href="#overview" data-v="overview">Overview</a>
+        <a class="nv" href="#tensor" data-v="tensor">Tensor and Storage</a>
+        <a class="nv" href="#ops" data-v="ops">Ops and gradients</a>
+        <a class="nv" href="#autograd" data-v="autograd">Autograd engine</a>
+        <a class="nv" href="#layers" data-v="layers">Layers and Module</a>
+        <a class="nv" href="#optim" data-v="optim">Optimizers</a>
+        <a class="nv" href="#conv" data-v="conv">Conv2d and im2col</a>
+        <a class="nv" href="#training" data-v="training">Training loop</a>
+        <a class="nv" href="#app" data-v="app">Saving and the app</a>
+        <a class="nv" href="#request" data-v="request">One prediction, end to end</a>
+        <div class="foot">Every number on these pages is computed live with the same math as the C++ code.</div>
+      </nav>
+      <main>
+
+      <!-- ================= OVERVIEW ================= -->
+      <section id="v-overview" data-view>
+        <h1>mllib, explained</h1>
+        <p class="lede">A tensor library with automatic differentiation, written from scratch in C++. It trains a 784-128-10 MLP on MNIST to about 97.8% and a small CNN to about 98.6%, and that CNN is what answers the <a href="/showcase.html">digit demo</a>. These pages show what each piece does, with real numbers you can poke at.</p>
+
+        <h2>How the pieces stack</h2>
+        <p class="muted">Each layer only calls the layer below it. Click a box to open its page.</p>
+        <div class="panel"><div class="arch" id="ovArch"></div></div>
+
+        <h2>The classes, and what points at what</h2>
+        <p class="muted">Most of the design is shared pointers. Click a blue field to light up the class it points to.</p>
+        <div class="classes" id="ovClasses"></div>
+        <div class="note">The most important pointer is <code>grad_slot</code>. Every copy of a Tensor shares the same GradSlot, so when autograd writes a gradient into the copy that <code>record()</code> saved, the layer’s own weight and the optimizer’s copy both see it.</div>
+
+        <h2>Where things live</h2>
+        <div class="panel" style="overflow-x:auto"><table class="files" id="ovFiles"></table></div>
+
+        <h2>Coming next</h2>
+        <p>The next model is a character-level GPT. <code>TextDataset</code> already serves batches of characters, and Embedding and LayerNorm now have backward passes, so they can learn. The plan for <code>CausalSelfAttention</code> is written in its header (queries, keys, values, a causal mask, softmax). <code>exp</code>, <code>log</code>, <code>sqrt</code>, <code>tanh</code>, <code>sigmoid</code> and <code>softmax</code> are declared in <code>function.h</code> but not written yet.</p>
+      </section>
+
+      <!-- ================= TENSOR ================= -->
+      <section id="v-tensor" data-view hidden>
+        <h1>Tensor and Storage</h1>
+        <p class="lede">A <code>Storage</code> is a flat block of bytes. A <code>Tensor</code> is a way of reading it: a shape, a dtype, and a shared pointer to the bytes. Change the shape and the bytes stay where they are.</p>
+
+        <h2>A shape is a rule for reading flat memory</h2>
+        <p class="muted">The same 12 floats, read with different shapes. Hover an element to see how its index turns into a position in memory.</p>
+        <div class="panel">
+          <div class="row" id="tsShapes"></div>
+          <div id="tsTensor" style="margin:10px 0 16px"></div>
+          <p class="mt">Storage <span class="sh">(48 bytes = 12 × sizeof(float))</span></p>
+          <div class="strip" id="tsStrip"></div>
+          <div class="explain" id="tsEx"></div>
+        </div>
+
+        <h2>reshape shares the bytes, transpose copies them</h2>
+        <p class="muted"><code>reshape</code> builds a new Tensor around the same <code>shared_ptr&lt;Storage&gt;</code>. <code>transpose</code> allocates a new Storage and copies every element into its new order. Press the button to write into the original bytes, the way <code>SGD::step</code> does.</p>
+        <div class="panel">
+          <div class="row"><button id="tsWrite">Write into a’s storage: a[0][1] −= 0.5</button><button id="tsReset">Reset</button></div>
+          <div class="alias" id="tsAlias"></div>
+          <div class="explain" id="tsAliasEx">a and r point at storage S1. t points at its own storage S2.</div>
+        </div>
+
+        <h2>Copies share the bytes and the gradient</h2>
+        <p class="muted">A Tensor holds three shared pointers. Copying a Tensor copies the pointers, not what they point to.</p>
+        <div class="panel" id="tsCopy"></div>
+
+        <h2>dtype sizes</h2>
+        <div class="panel" style="overflow-x:auto"><table class="files">
+          <tr><th>Dtype</th><th>bytes</th><th>used for</th></tr>
+          <tr><td>FLOAT32</td><td>4</td><td>weights, activations, images</td></tr>
+          <tr><td>FLOAT64</td><td>8</td><td>gradient checks in tests</td></tr>
+          <tr><td>INT64</td><td>8</td><td>MNIST labels</td></tr>
+          <tr><td>UINT8</td><td>1</td><td>character ids from TextDataset (a vocabulary of at most 256 bytes)</td></tr>
+          <tr><td>INT32, INT16, INT8</td><td>4, 2, 1</td><td>supported by element-wise ops and matmul</td></tr>
+          <tr><td>BOOL</td><td>1</td><td>exists as a dtype; the math ops reject it</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ================= OPS ================= -->
+      <section id="v-ops" data-view hidden>
+        <h1>Ops and their gradients</h1>
+        <p class="lede">Every op in <code>Function</code> does two things: computes its output, and calls <code>record()</code> so the graph remembers how the output was made. Each op also has a branch in <code>Function::backward</code> that turns the gradient of its output into gradients for its inputs. Embedding and LayerNorm compute their own outputs but add branches to <code>Function::backward</code> too, so they are here as well.</p>
+        <div class="opsl">
+          <div class="oplist" id="opList"></div>
+          <div>
+            <div class="sig" id="opSig"></div>
+            <p style="margin-top:12px" id="opWhat"></p>
+            <div class="panel">
+              <p class="mt">Forward <span class="sh">(click any input number to check its gradient)</span></p>
+              <div class="mats" id="opFwd"></div>
+              <p class="mt" style="margin-top:18px">Backward <span class="sh">(g is the gradient arriving from the loss)</span></p>
+              <div class="mats" id="opBwd"></div>
+              <div class="explain" id="opEx"></div>
+            </div>
+            <p class="mt" style="margin-top:16px">The rule</p>
+            <p id="opRule"></p>
+            <p class="mt">From <code>Function::backward</code></p>
+            <div id="opCode"></div>
+          </div>
+        </div>
+        <div class="note">Declared in <code>function.h</code> but not written yet: <code>exp</code>, <code>log</code>, <code>sqrt</code>, <code>tanh</code>, <code>sigmoid</code> and <code>softmax</code>. Attention needs <code>softmax</code>, so it comes first.</div>
+        <h2>How record() builds the graph</h2>
+        <p>Every op ends with <code>record(out, name, inputs)</code>. If the output needs a gradient and grad mode is on, it stores a <code>Function</code> on the output with the op’s name and <em>copies</em> of the inputs. Those copies share storage and grad slot with the originals, so the graph costs a few pointers per op, not a copy of the data.</p>
+        <div id="opRecord"></div>
+      </section>
+
+      <!-- ================= AUTOGRAD ================= -->
+      <section id="v-autograd" data-view hidden>
+        <h1>The autograd engine</h1>
+        <p class="lede">One training step of the MNIST MLP, as autograd sees it. The forward pass records a graph. <code>loss.backward()</code> sorts it, then walks it from the loss back to the weights, calling each op’s backward rule.</p>
+        <div class="panel ag">
+          <div class="phase" id="agPhase"></div>
+          <div class="formula" id="agText"></div>
+          <div class="row">
+            <button id="agPrev">Previous</button><button id="agNext">Next</button><button id="agPlay">Play</button>
+            <span class="muted" id="agCount" style="font-size:13px"></span>
+          </div>
+          <div class="legend">
+            <span><i class="sw" style="border:1.5px dashed var(--ink-3)"></i>data (requires_grad false)</span>
+            <span><i class="sw" style="border:2px solid var(--amber)"></i>parameter (requires_grad true)</span>
+            <span><i class="sw" style="border:2px solid var(--accent)"></i>op output (has grad_fn)</span>
+            <span><i class="sw" style="background:var(--green-soft);border:2px solid var(--green)"></i>has a gradient</span>
+          </div>
+          <div class="scroll"><svg id="agSvg" viewBox="0 0 1000 430" role="img" aria-label="Computation graph of the MLP"></svg></div>
+          <div class="lists">
+            <div class="box"><b id="agL1">Call stack</b><span id="agStack"></span></div>
+            <div class="box"><b id="agL2">order</b><span id="agOrder"></span></div>
+          </div>
+          <div id="agCode"></div>
+        </div>
+      </section>
+
+      <!-- ================= LAYERS ================= -->
+      <section id="v-layers" data-view hidden>
+        <h1>Layers and Module</h1>
+        <p class="lede">Layers own parameter Tensors and build their forward pass out of ops, so autograd handles their backward pass with no extra code. Every layer and every model derives from one base class, <code>Module</code>.</p>
+
+        <h2>Module</h2>
+        <p>A layer that owns weights (Linear, Conv2d, Embedding, LayerNorm) overrides <code>parameters()</code> to return them. A model calls <code>register_module</code> once per layer in its constructor, and Module keeps copies of that layer’s parameters. Then <code>model.parameters()</code> hands the optimizer every weight in one call, and <code>model(x)</code> runs <code>forward(x)</code>. Step through the CNN behind the digit demo:</p>
+        <div class="panel">
+          <div class="row" id="mdSteps"></div>
+          <div id="mdCode"></div>
+          <div style="overflow-x:auto"><table class="files" id="mdTable"></table></div>
+          <div class="explain live" id="mdEx"></div>
+        </div>
+        <div class="note">The layers are members, and C++ builds members before the constructor body runs, so they already have their weights when <code>register_module</code> copies them. A layer that is never registered still runs in <code>forward</code>, but the optimizer never sees its weights, so it never learns.</div>
+
+        <h3>Sequential and ReLU</h3>
+        <p>For a plain stack of layers you don’t need to write a class. <code>Sequential::add</code> registers each layer and <code>forward</code> runs <code>out = layer-&gt;forward(out)</code> through them in order. <code>ReLU</code> is relu wrapped as a Module with no parameters, so it can sit in the list.</p>
+        <div id="mdSeqCode"></div>
+
+        <h2>Linear</h2>
+        <p>Weight is <code>(in, out)</code> and bias is <code>(1, out)</code>. <code>add</code> needs equal shapes, so the bias is first copied into every row with <code>ones @ bias</code>. That matmul also gives the bias its correct gradient for free: <code>onesᵀ @ g</code> is the column sum of g, which adds up the bias’s contribution from every row.</p>
+        <div class="panel">
+          <div class="mats" id="lyLin"></div>
+          <div class="explain" id="lyLinEx"></div>
+        </div>
+        <div id="lyLinCode"></div>
+
+        <h2>Embedding</h2>
+        <p>A lookup table with one row per token. <code>forward(ids)</code> copies row <code>id</code> of the table into the output with one <code>memcpy</code> per token. Click a token id.</p>
+        <div class="panel">
+          <div class="row" id="lyIds"></div>
+          <div class="mats" id="lyEmb"></div>
+          <div class="explain" id="lyEmbEx"></div>
+        </div>
+        <div class="note">Backward is the copy in reverse: each output row’s gradient is added into the table row it came from. A token that appears twice, like 2 here, collects two gradients. <a href="#ops" data-op="embedding">Check it on the Ops page</a>.</div>
+
+        <h2>LayerNorm</h2>
+        <p>Each row is shifted to mean 0 and scaled to spread 1, then multiplied by <code>gamma</code> and shifted by <code>beta</code>, both learnable. Drag the sliders.</p>
+        <div class="panel">
+          <div class="row ctl">
+            <label>gamma <input type="range" id="lyG" min="0.25" max="2" step="0.05" value="1"><span class="mono" id="lyGo">1.00</span></label>
+            <label>beta <input type="range" id="lyB" min="-1" max="1" step="0.05" value="0"><span class="mono" id="lyBo">0.00</span></label>
+          </div>
+          <div style="overflow-x:auto"><table class="files" id="lyLn"></table></div>
+        </div>
+        <div class="note">LayerNorm records one <code>layernorm</code> node with inputs <code>{x, gamma, beta}</code>, so backward gives gradients for all three. Every transformer block uses it twice. <a href="#ops" data-op="layernorm">Check the gradient on the Ops page</a>.</div>
+      </section>
+
+      <!-- ================= OPTIMIZERS ================= -->
+      <section id="v-optim" data-view hidden>
+        <h1>Optimizers</h1>
+        <p class="lede">After <code>backward()</code>, every parameter holds a gradient. An optimizer turns those into new weights, writing straight into each parameter’s Storage through its own copies.</p>
+
+        <h2>SGD</h2>
+        <p><code>step()</code> walks its list of parameter copies and writes <code>p −= lr × p.grad</code> straight into each parameter’s Storage. It must write in place: making a new Tensor with <code>sub</code> would leave the layer holding its old weights. <code>zero_grad()</code> clears each grad slot so the next backward starts from nothing.</p>
+        <div id="opSgdCode"></div>
+
+        <h2>Adam</h2>
+        <p>SGD moves every weight by <code>lr × grad</code>, so a weight whose gradient is 10,000 times smaller moves 10,000 times slower. Adam keeps two running averages per weight and divides by the typical size of that weight’s gradient, so every weight moves at roughly <code>lr</code> per step.</p>
+        <div class="formula formula-2col">
+          <span>m = beta1·m + (1 − beta1)·grad</span><span class="muted">the average gradient: which way to go</span>
+          <span>v = beta2·v + (1 − beta2)·grad²</span><span class="muted">the average squared gradient: how big it usually is</span>
+          <span>m̂ = m / (1 − beta1ᵗ),  v̂ = v / (1 − beta2ᵗ)</span><span class="muted">m and v start at 0; this undoes that early on</span>
+          <span>param −= lr · m̂ / (√v̂ + eps)</span><span class="muted">the step</span>
+        </div>
+
+        <h3>Two weights, very different gradients</h3>
+        <p class="muted">The loss is L = 50·a² + 0.005·b², so ∂L/∂a = 100·a and ∂L/∂b = 0.01·b. Both weights start at 1, and the best value for both is 0. SGD uses lr = 0.009 (above 0.02, a would blow up). Adam uses lr = 0.1 and the default betas.</p>
+        <div class="panel">
+          <div class="row"><button id="adStep">Step</button><button id="adTen">10 steps</button><button id="adReset">Reset</button></div>
+          <div style="overflow-x:auto"><table class="files" id="adTable"></table></div>
+          <div class="explain live" id="adEx"></div>
+        </div>
+        <div class="note">m and v carry over between steps, so Adam has to be created once, before training. <code>mnist_cnn</code> makes a new SGD every epoch to halve the learning rate, which only works because SGD keeps nothing between steps.</div>
+        <p class="mt">From <code>Adam::step</code></p>
+        <div id="opAdamCode"></div>
+      </section>
+
+      <!-- ================= CONV ================= -->
+      <section id="v-conv" data-view hidden>
+        <h1>Conv2d and im2col</h1>
+        <p class="lede">Conv2d is a Module, like Linear, and never computes a convolution directly. <code>im2col</code> copies every window of the image into a row, one <code>matmul</code> applies every kernel to every window, and a few reshapes fold the result back into image shape.</p>
+        <div class="subtabs" role="tablist">
+          <button id="cvT1" class="on">Conv2d forward</button>
+          <button id="cvT2">im2col loops</button>
+        </div>
+        <div id="cvP1">
+          <div class="panel">
+            <div class="rail" id="fRail"></div>
+            <div class="formula" id="fFormula"></div>
+            <div class="row"><button id="fPrev">Previous</button><button id="fNext">Next</button><span class="muted" style="font-size:13px">Arrow keys also work.</span></div>
+            <div class="mats" id="fMats"></div>
+            <div class="explain" id="fEx"></div>
+          </div>
+        </div>
+        <div id="cvP2" hidden>
+          <div class="panel">
+            <div class="ctl">
+              <label>Mode <select id="lMode"><option value="f">im2col (forward)</option><option value="b">col2im (backward)</option></select></label>
+              <label>Kernel <select id="lK"><option>2</option><option selected>3</option></select></label>
+              <label>Stride <select id="lS"><option selected>1</option><option>2</option></select></label>
+              <label>Padding <select id="lP"><option>0</option><option selected>1</option></select></label>
+              <label>Channels <select id="lC"><option selected>1</option><option>2</option></select></label>
+            </div>
+            <div class="row"><button id="lStep">Step</button><button id="lPlay">Play</button><button id="lFin">Finish</button><button id="lRst">Reset</button></div>
+            <div class="state" id="lState"></div>
+            <p class="mt" id="lImgLab"></p>
+            <div class="grids" id="lImg"></div>
+            <p class="mt" id="lColLab"></p>
+            <div class="scroll"><table class="t" id="lCols"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TRAINING ================= -->
+      <section id="v-training" data-view hidden>
+        <h1>The training loop</h1>
+        <p class="lede"><code>examples/mnist_mlp.cpp</code>, one step at a time. The code is on the left. What that code does to the data is on the right.</p>
+        <div class="rail" id="trRail"></div>
+        <div class="row"><button id="trPrev">Previous</button><button id="trNext">Next</button></div>
+        <div class="trl">
+          <div id="trCode"></div>
+          <div class="panel" id="trVis" style="margin-top:10px"></div>
+        </div>
+        <div class="note"><code>mnist_cnn.cpp</code> runs the same loop with a Module: <code>F.cross_entropy(model(x), y)</code>, pixels shifted to mean 0 and spread 1 first, a learning rate that halves every epoch (0.1, 0.05, 0.025, …), and <code>model.save("cnn.bin")</code> at the end. <a href="#app">What’s in that file</a>.</div>
+      </section>
+
+      <!-- ================= SAVING AND THE APP ================= -->
+      <section id="v-app" data-view hidden>
+        <h1>Saving, and the web app</h1>
+        <p class="lede"><code>mnist_cnn</code> trains for about a minute, then saves its weights to <code>cnn.bin</code>. The web server loads that file once at startup and answers every drawing on the <a href="/showcase.html">demo page</a> with the same C++ forward pass.</p>
+
+        <h2>What save() writes</h2>
+        <p>Only numbers, in <code>parameters()</code> order. The file doesn’t know it came from a CNN, so <code>load()</code> needs a model built by the same code. Before reading anything into that model, it checks the magic bytes, the number of tensors and every shape. That’s why the training program and the server both build the model from <code>mnist_cnn_model.h</code>. Click a tensor to find it in the file.</p>
+        <div class="panel">
+          <div class="bytes" id="svHeader"></div>
+          <div style="overflow-x:auto"><table class="files" id="svTable"></table></div>
+          <div class="explain live" id="svEx"></div>
+        </div>
+        <div id="svCode"></div>
+
+        <h2>From your drawing to a prediction</h2>
+        <p class="muted">Python can’t call C++ classes, so the model sits behind four plain C functions in a DLL. Click a box.</p>
+        <div class="panel">
+          <div class="flow" id="apFlow"></div>
+          <div class="explain live" id="apEx"></div>
+        </div>
+        <p><a href="#request">Follow one prediction through every function, with your own drawing →</a></p>
+
+        <h2>Making a drawing look like MNIST</h2>
+        <p>The model only ever saw MNIST digits, which were made a particular way: white ink on black, fitted into a 20×20 box, then placed in a 28×28 image so their center of mass is in the middle. A drawing has to go through the same steps, or accuracy drops a lot. <code>image_to_pixels</code> in <code>app/digit_model.py</code> does this:</p>
+        <div class="panel" style="overflow-x:auto"><table class="files">
+          <tr><th>step</th><th>why</th></tr>
+          <tr><td>lay the image on white</td><td>canvas drawings can have a transparent background, and transparent pixels still have a color, usually black</td></tr>
+          <tr><td>grayscale, invert if mostly light</td><td>MNIST is white ink on black; a drawing is usually the reverse</td></tr>
+          <tr><td>crop to the ink</td><td>bounding box of the pixels brighter than 50, so where you drew on the canvas doesn’t matter</td></tr>
+          <tr><td>fit in 20×20</td><td>keeps the shape, so a 1 stays thin instead of being stretched into a block</td></tr>
+          <tr><td>center in 28×28</td><td>by center of mass, like MNIST, not by the middle of the box</td></tr>
+          <tr><td>(p − 0.1307) / 0.3081</td><td>done in the DLL with the same normalize() training used: MNIST’s mean and spread</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ================= ONE PREDICTION, END TO END ================= -->
+      <section id="v-request" data-view hidden>
+        <h1>One prediction, end to end</h1>
+        <p class="lede">Everything that runs between pressing <b>Classify image</b> on the <a href="/showcase.html">demo page</a> and the bars appearing: which function, in which file, on which side, and what it does to the data. Draw a digit here and classify it to fill every step with your own numbers.</p>
+        <div class="panel">
+          <div class="rqtop">
+            <canvas id="rqCanvas" width="280" height="280" aria-label="Drawing area for a digit"></canvas>
+            <div class="rqside">
+              <div class="row" style="margin-top:0"><button id="rqRun">Classify image</button><button id="rqClear">Clear</button></div>
+              <div class="explain live" id="rqStatus">Draw a digit, then press Classify image. It sends a real request to the server, exactly like the demo page does.</div>
+            </div>
+          </div>
+        </div>
+        <div class="rail" id="rqRail" style="margin-top:20px"></div>
+        <div class="row"><button id="rqPrev">Previous</button><button id="rqNext">Next</button></div>
+        <div class="trl">
+          <div><p class="mt" id="rqFile" style="margin-top:10px"></p><div id="rqCode"></div></div>
+          <div class="panel" id="rqVis" style="margin-top:10px"></div>
+        </div>
+
+        <h2>When something goes wrong</h2>
+        <div class="panel" style="overflow-x:auto"><table class="files">
+          <tr><th>what happened</th><th>where it stops</th><th>what the page shows</th></tr>
+          <tr><td>blank canvas</td><td>image_to_pixels: getbbox() finds no ink, ValueError, the server answers 400</td><td>no digit found in the image</td></tr>
+          <tr><td>a file that isn’t an image</td><td>image_to_pixels: Image.open fails, ValueError, 400</td><td>the upload is not an image</td></tr>
+          <tr><td>form field not named file</td><td>FastAPI answers 422 before predict() runs</td><td>Request failed: 422</td></tr>
+          <tr><td>server not running</td><td>fetch can’t connect and throws</td><td>Failed to fetch</td></tr>
+          <tr><td>a bug in Python, or cnn_predict returns −1</td><td>an unhandled exception: the server answers 500, without the CORS header</td><td>Failed to fetch, because the browser won’t let the page read a response with no CORS header</td></tr>
+        </table></div>
+      </section>
+
+      </main>
+    </div>
+    <script type="module" src="/src/library.js"></script>
+  </body>
+</html>

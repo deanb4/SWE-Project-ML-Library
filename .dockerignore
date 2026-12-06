@@ -1,0 +1,7 @@
+# Files Docker doesn't need to see when building the image (keeps uploads to Fly small)
+.git
+build
+data
+web/node_modules
+web/dist
+**/__pycache__

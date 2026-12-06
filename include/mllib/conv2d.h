@@ -54,7 +54,7 @@
  * The actual convolution operation in `forward()` is intended to be implemented using the
  * project's im2col-based convolution operation.
  */
-class Conv2d {
+class Conv2d: public Module {
     private:
 
         /**
@@ -150,7 +150,7 @@ class Conv2d {
          * @param x Input tensor containing the data to convolve.
          * @return A tensor containing the convolution output.
          */
-        Tensor forward(const Tensor& x) const;
+        Tensor forward(const Tensor& x) const override;
 
         /**
          * @brief Returns the learnable parameters of this convolution layer.
@@ -167,7 +167,7 @@ class Conv2d {
          *
          * @return A vector containing the weight and bias tensors.
          */
-        std::vector<Tensor> parameters() const;
+        std::vector<Tensor> parameters() const override;
 };
 
 #endif

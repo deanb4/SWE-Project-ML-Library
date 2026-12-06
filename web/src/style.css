@@ -28,6 +28,7 @@ body {
   gap: 24px;
   background: #fff;
   border-bottom: 1px solid #e6eaf1;
+  
 }
 
 .brand {
@@ -281,6 +282,61 @@ h1 {
 .status {
   color: #69768c;
   font-size: 0.9rem;
+}
+
+.mode-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #eef1f8;
+}
+
+.mode-tab {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #596579;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mode-tab.active {
+  background: #fff;
+  color: #315bd6;
+  box-shadow: 0 1px 3px rgb(25 42 75 / 12%);
+}
+
+#draw-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;              /* keeps it square when a small screen shrinks it */
+  margin: 0 auto;
+  border: 2px solid #c8d2e5;
+  border-radius: 14px;
+  cursor: crosshair;
+  touch-action: none;        /* drawing with a finger must not scroll the page */
+}
+
+.secondary-btn {
+  display: block;
+  margin: 12px auto 0;
+  padding: 8px 18px;
+  border: 1px solid #c8d2e5;
+  border-radius: 9px;
+  background: #fff;
+  color: #26334d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary-btn:hover:not(:disabled) {
+  border-color: #4264c5;
+  color: #315bd6;
 }
 
 .error {

@@ -2,6 +2,7 @@
 #define MODULE_H
 
 #include <memory>
+#include <string>
 #include <vector>
 #include "tensor.h"
 
@@ -45,6 +46,17 @@
         // Every learnable tensor, ready to pass to an optimizer. Layers that own their
         // weights (Linear, Conv2d) override this to return them; models reutrn what they registered.
         virtual std::vector<Tensor> parameters() const;
+
+        
+        // writed every parameter's shape and values toa  binary file, in paramaters() order.
+        // only the numbrs are saved: the layers themselves are code so loading needs the same model class.
+        // @throws std::runetime_error if the file can't be written
+        void save(const std::string& path) const;
+
+        // copies the values from a file written by save() into this model's parameters.
+        // @throws std::runtime_error if the file can't be read, or was saved from a model with
+        // different layers or sizes
+        void load(const std::string& path);
 
  };
 

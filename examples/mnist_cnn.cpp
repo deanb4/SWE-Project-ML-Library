@@ -4,7 +4,7 @@
 //                 -> flatten (N, 784) -> linear -> (N, 128) -> relu -> linear (N, 10)
 // The stride-2 convolution halve the image size, so no pooling layer is needed
 
-// Usage: mnist_cnn [data folder] (default: data)
+// Usage: mnist_cnn [data folder] [weights file] (default: data)
 // The folder must hold the four unzipped MNSIT files
 
 #include <algorithm>
@@ -16,44 +16,45 @@
 #include <string>
 #include <vector>
 #include "mllib/autograd.h"
-#include "mllib/conv2d.h"
+// #include "mllib/conv2d.h"
 #include "mllib/data.h"
 #include "mllib/function.h"
-#include "mllib/linear.h"
+// #include "mllib/linear.h"
 #include "mllib/optimizer.h"
 #include "mllib/tensor.h"
+#include "mnist_cnn_model.h"
 
-struct Cnn {
-    Conv2d conv1{1, 8, 3, 2, 1};
-    Conv2d conv2{8, 16, 3, 2, 1};
-    Linear fc1{16 * 7 * 7, 128};
-    Linear fc2{128, 10};
+// struct Cnn {
+//     Conv2d conv1{1, 8, 3, 2, 1};
+//     Conv2d conv2{8, 16, 3, 2, 1};
+//     Linear fc1{16 * 7 * 7, 128};
+//     Linear fc2{128, 10};
 
-    // images: (N, 784) rows straight from load images
-    Tensor forward(Function& F, const Tensor& images) const {
-        int64_t n = images.get_shape()[0];
-        Tensor x = F.reshape(images, {n, 1, 28, 28});
-        x = F.relu(conv1.forward(x));
-        x = F.relu(conv2.forward(x));
-        x = F.relu(fc1.forward(F.reshape(x, {n, -1})));
-        return fc2.forward(x);
-    }
+//     // images: (N, 784) rows straight from load images
+//     Tensor forward(Function& F, const Tensor& images) const {
+//         int64_t n = images.get_shape()[0];
+//         Tensor x = F.reshape(images, {n, 1, 28, 28});
+//         x = F.relu(conv1.forward(x));
+//         x = F.relu(conv2.forward(x));
+//         x = F.relu(fc1.forward(F.reshape(x, {n, -1})));
+//         return fc2.forward(x);
+//     }
 
-    std::vector<Tensor> parameters() const {
-        std::vector<Tensor> params = conv1.parameters();
-        for (const Tensor& p: conv2.parameters()) {
-            params.push_back(p);
-        }
-        for (const Tensor& p : fc1.parameters()) {
-            params.push_back(p);
-        }
-        for (const Tensor& p : fc2.parameters()) {
-            params.push_back(p);
+//     std::vector<Tensor> parameters() const {
+//         std::vector<Tensor> params = conv1.parameters();
+//         for (const Tensor& p: conv2.parameters()) {
+//             params.push_back(p);
+//         }
+//         for (const Tensor& p : fc1.parameters()) {
+//             params.push_back(p);
+//         }
+//         for (const Tensor& p : fc2.parameters()) {
+//             params.push_back(p);
         
-        }
-        return params;
-    }
-};
+//         }
+//         return params;
+//     }
+// };
 
 // IMPORTANT!! NEW WAY OF CREATING MODEL AFTER ADDITION OF MODULE.h & SEQUENTIAL.h
 
@@ -86,12 +87,12 @@ struct Cnn {
 // Shifts pixels from 0..1 to mean 0, std 1, using MNIST's average (0.1307) and spread (0.3081).
 // With only positive pixels, all the weights in a kernel get pushed the same way at once,
 // which makes learning zig-zag and slow.
-void normalize(const Tensor& images) {
-    float* pixels = static_cast<float*>(images.get_data()->get_ptr());
-    for (size_t i = 0; i < images.num_elements(); ++i) {
-        pixels[i] = (pixels[i] - 0.1307f) / 0.3081f;
-    }
-}
+// void normalize(const Tensor& images) {
+//     float* pixels = static_cast<float*>(images.get_data()->get_ptr());
+//     for (size_t i = 0; i < images.num_elements(); ++i) {
+//         pixels[i] = (pixels[i] - 0.1307f) / 0.3081f;
+//     }
+// }
 
 // Fraction of rows where the highest logit is the correct label
 double accuracy(const Tensor& logits, const Tensor& labels) {
@@ -112,21 +113,21 @@ double accuracy(const Tensor& logits, const Tensor& labels) {
 }
 
 // Test accuracy over the whole test set, 1000 images at a time to keep memory small
-double test_accuracy(Function& F, const Cnn& model, const Tensor& images, const Tensor& labels) {
+double test_accuracy(const Cnn& model, const Tensor& images, const Tensor& labels) {
     Autograd::set_grad_enabled(false);   // no backward() follows, so don't build the graph
     int64_t n = images.get_shape()[0];
     double correct = 0;
     for (int64_t start = 0; start < n; start += 1000) {
         std::vector<int64_t> rows(static_cast<size_t>(std::min<int64_t>(1000, n - start)));
         std::iota(rows.begin(), rows.end(), start);
-        Tensor logits = model.forward(F, select_rows(images, rows));
+        Tensor logits = model.forward(select_rows(images, rows));
         correct += accuracy(logits, select_rows(labels, rows)) * rows.size();
     }
     Autograd::set_grad_enabled(true);
     return correct / n;
 }
 
-void train(const std::string& dir) {
+void train(const std::string& dir, const std::string& weights_path) {
     Tensor train_images = load_images(dir + "/train-images.idx3-ubyte");
     Tensor train_labels = load_labels(dir + "/train-labels.idx1-ubyte");
     Tensor test_images = load_images(dir + "/t10k-images.idx3-ubyte");
@@ -163,7 +164,7 @@ void train(const std::string& dir) {
             Tensor x = select_rows(train_images, rows);
             Tensor y = select_rows(train_labels, rows);
 
-            Tensor loss = F.cross_entropy(model.forward(F, x), y);
+            Tensor loss = F.cross_entropy(model(x), y);
 
             optimizer.zero_grad();
             loss.backward();
@@ -177,14 +178,25 @@ void train(const std::string& dir) {
 
         double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_time).count();
         std::printf("epoch %d done in %.1fs  test accuracy %.2f%%\n\n", epoch, seconds,
-                    100.0 * test_accuracy(F, model, test_images, test_labels));
+                    100.0 * test_accuracy(model, test_images, test_labels));
     }
+
+    model.save(weights_path);
+    std::printf("saved weights to %s\n", weights_path.c_str());
+
+    // load the file into a brand-new model (different random weights) to prove the save
+    // worked: it should score exactly the same as the model we just trained
+    Cnn reloaded;
+    reloaded.load(weights_path);
+    std::printf("reloaded model: test accuracy %.2f%%\n",
+                100.0 * test_accuracy(reloaded, test_images, test_labels));
 }
 
 int main(int argc, char** argv) {
     std::string dir = argc > 1 ? argv[1] : "data";
+    std::string weights_path = argc > 2 ? argv[2] : "cnn.bin";
     try {
-        train(dir);
+        train(dir, weights_path);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         std::fprintf(stderr, "usage: mnist_cnn [folder holding the 4 unzipped MNIST files] (default: data)\n");
